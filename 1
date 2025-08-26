@@ -1,0 +1,33 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"github.com/zmb3/spotify/v2"
+	"github.com/zmb3/spotify/v2/auth"
+	"net/http"
+)
+
+func main() {
+	ctx := context.Background()
+	a := auth.New(auth.WithRedirectURL("http://localhost:8080/callback"),
+		auth.WithScopes(spotify.ScopePlaylistModifyPrivate))
+	ch := make(chan *spotify.Client)
+
+	http.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
+		tok, err := a.Token(ctx, r)
+		if err != nil { log.Fatal(err) }
+		client := spotify.New(a.Client(ctx, tok))
+		ch <- client
+		fmt.Fprintln(w, "You can close this window.")
+	})
+	go http.ListenAndServe(":8080", nil)
+
+	url := a.AuthURL("state")
+	fmt.Println("Open:", url)
+
+	client := <-ch
+	me, _ := client.CurrentUser(ctx)
+	fmt.Println("Hello,", me.DisplayName)
+}
